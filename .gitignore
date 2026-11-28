@@ -1,0 +1,9 @@
+/.build/
+/dist/
+/app/res/drawable-nodpi/
+*.apk
+*.aab
+*.idsig
+*.jks
+*.keystore
+*.log
