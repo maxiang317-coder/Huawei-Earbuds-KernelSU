@@ -44,5 +44,3 @@ New-Item -ItemType Directory -Force .build/protocol-check | Out-Null
 javac -encoding UTF-8 --release 17 -d .build/protocol-check app/src/local/earbuds/ksu/HuaweiProtocol.java app/src/local/earbuds/ksu/HuaweiEqualizer.java test/ProtocolTest.java
 java -cp .build/protocol-check local.earbuds.ksu.ProtocolTest
 ```
-
-Android 模拟器用于验证覆盖安装、界面和返回动画，协议样例用于验证报文。小米 13 上的系统手势、融合设备中心和各型号的蓝牙控制仍需真机验收。
