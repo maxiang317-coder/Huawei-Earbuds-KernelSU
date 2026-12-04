@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.List;
 
 final class NativeHeadsetIcon {
-    private static final long SYSTEM_UI_VERSION = 202602260L;
     private static final String SLOT = "wireless_headset";
     private final Handler main;
     private final Handler worker;
@@ -39,26 +38,16 @@ final class NativeHeadsetIcon {
     static void start(Context application, Handler main) {
         new HandlerThread("HuaweiEarbudsStatus", Process.THREAD_PRIORITY_BACKGROUND) {
             @Override protected void onLooperPrepared() {
-                try {
-                    if (application.getPackageManager().getPackageInfo(application.getPackageName(), 0)
-                            .getLongVersionCode() != SYSTEM_UI_VERSION) {
+                Handler worker = new Handler(getLooper());
+                main.post(() -> {
+                    try {
+                        new NativeHeadsetIcon(application, main, worker);
+                        Log.i(NativeEntry.TAG, "Watching Bluetooth audio for the native headset icon");
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                        Log.w(NativeEntry.TAG, "Cannot attach native headset status", failure);
                         quitSafely();
-                        return;
                     }
-                    Handler worker = new Handler(getLooper());
-                    main.post(() -> {
-                        try {
-                            new NativeHeadsetIcon(application, main, worker);
-                            Log.i(NativeEntry.TAG, "Watching Bluetooth audio for the native headset icon");
-                        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                            Log.w(NativeEntry.TAG, "Cannot attach native headset status", failure);
-                            quitSafely();
-                        }
-                    });
-                } catch (Exception | LinkageError failure) {
-                    Log.w(NativeEntry.TAG, "Cannot verify SystemUI for headset status", failure);
-                    quitSafely();
-                }
+                });
             }
         }.start();
     }
@@ -103,11 +92,14 @@ final class NativeHeadsetIcon {
             }
             return null;
         });
-        queue.getClass().getMethod("addCallback", queueCallbacks).invoke(queue, iconListener);
+        Method addIconCallback = queue.getClass().getMethod("addCallback", queueCallbacks);
+        Method removeIconCallback = queue.getClass().getMethod("removeCallback", queueCallbacks);
+        Method addBluetoothCallback = bluetooth.getClass().getMethod("addCallback", Object.class);
+        addIconCallback.invoke(queue, iconListener);
         try {
-            bluetooth.getClass().getMethod("addCallback", Object.class).invoke(bluetooth, bluetoothListener);
+            addBluetoothCallback.invoke(bluetooth, bluetoothListener);
         } catch (ReflectiveOperationException failure) {
-            queue.getClass().getMethod("removeCallback", queueCallbacks).invoke(queue, iconListener);
+            removeIconCallback.invoke(queue, iconListener);
             throw failure;
         }
         scheduleRead();

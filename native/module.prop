@@ -1,6 +1,6 @@
 id=huawei_earbuds_hyperos4
 name=Huawei Earbuds for HyperOS 4
-version=1.1.11
-versionCode=14
+version=1.1.13
+versionCode=16
 author=Codex
-description=FreeBuds 7i and FreeClip 2 (including Collector Edition) integration for Xiaomi 13 OS4.0.0.12.XMCCNXM. Requires an active Zygisk loader under KernelSU.
+description=Model-specific Huawei earbud icons and native FreeBuds 7i and FreeClip 2 controls for compatible HyperOS 4 Device Center components. Requires an active Zygisk loader under KernelSU.

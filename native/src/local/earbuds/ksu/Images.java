@@ -12,33 +12,35 @@ import android.graphics.drawable.Drawable;
 import java.util.EnumMap;
 
 final class Images {
-    private final EnumMap<HuaweiProtocol.Model, Pods> models = new EnumMap<>(HuaweiProtocol.Model.class);
+    private final EnumMap<HuaweiProtocol.Model, Bitmap> icons = new EnumMap<>(HuaweiProtocol.Model.class);
+    private final EnumMap<HuaweiProtocol.Model, Pods> details = new EnumMap<>(HuaweiProtocol.Model.class);
 
     Images(Resources resources) {
-        load(resources, HuaweiProtocol.Model.BUDS_7I, "buds7i");
-        load(resources, HuaweiProtocol.Model.CLIP_2, "clip2");
-        load(resources, HuaweiProtocol.Model.CLIP_2_COLLECTOR, "clip2collector");
+        for (HuaweiProtocol.Model model : HuaweiProtocol.Model.values()) {
+            if (!model.artwork.isEmpty()) load(resources, model);
+        }
     }
 
     Pods get(HuaweiProtocol.Model model) {
-        return models.get(model);
+        return details.get(model);
     }
 
     Drawable pair(HuaweiProtocol.Model model, Resources resources) {
-        Pods pods = get(model);
-        return pods == null ? null : new BitmapDrawable(resources, pods.icon());
+        Bitmap icon = icons.get(model);
+        return icon == null ? null : new BitmapDrawable(resources, icon);
     }
 
-    private void load(Resources resources, HuaweiProtocol.Model model, String prefix) {
-        Bitmap left = read(resources, prefix + "_left");
-        Bitmap right = read(resources, prefix + "_right");
+    private void load(Resources resources, HuaweiProtocol.Model model) {
+        Bitmap left = read(resources, model.artwork + "_left");
+        Bitmap right = read(resources, model.artwork + "_right");
         if (left == null || right == null) return;
         Bitmap icon = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(icon);
         Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG);
         draw(canvas, left, 0, filter);
         draw(canvas, right, 96, filter);
-        models.put(model, new Pods(left, right, icon));
+        icons.put(model, icon);
+        if (model.nativeDetail()) details.put(model, new Pods(left, right));
     }
 
     private static Bitmap read(Resources resources, String name) {
@@ -71,5 +73,5 @@ final class Images {
         canvas.drawBitmap(image, null, new Rect(left, top, left + width, top + height), filter);
     }
 
-    record Pods(Bitmap left, Bitmap right, Bitmap icon) {}
+    record Pods(Bitmap left, Bitmap right) {}
 }

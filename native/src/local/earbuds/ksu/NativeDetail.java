@@ -36,13 +36,6 @@ import java.util.Locale;
 
 final class NativeDetail {
     private static final Uri BRIDGE = Uri.parse("content://local.earbuds.ksu.nativepanel");
-    private static final int DEVICE_IMAGE = 0x7f0a024f;
-    private static final int DEVICE_NAME = 0x7f0a0338;
-    private static final int MORE_SETTINGS = 0x7f0a033c;
-    private static final int CARD_CONTENT = 0x7f0a0246;
-    private static final int CARD_DEVICE_NAME = 0x7f0a025e;
-    private static final int CARD_MORE_SETTINGS = 0x7f0a01be;
-    private static final int NATIVE_TEXT = 0x7f060491;
     private static final int[] SELECTED = {android.R.attr.state_selected};
     private static final int[] DISABLED = {-android.R.attr.state_enabled};
     private static final int[] DEFAULT = {};
@@ -84,8 +77,12 @@ final class NativeDetail {
     private Request queued;
 
     static TextView findTitle(View detail, boolean bluetoothCard) {
-        int titleId = bluetoothCard ? CARD_DEVICE_NAME : DEVICE_NAME;
-        return detail.findViewById(titleId) instanceof TextView title ? title : null;
+        return find(detail, bluetoothCard ? "device_name" : "headset_device_name") instanceof TextView title
+                ? title : null;
+    }
+
+    private static View find(View detail, String name) {
+        return NativeResources.find(detail, NativeEntry.MILINK, name);
     }
 
     static Device readDevice(View detail, boolean bluetoothCard) {
@@ -163,13 +160,13 @@ final class NativeDetail {
     }
 
     static NativeDetail attach(View view, Device device, Images images, boolean bluetoothCard) {
-        View image = view.findViewById(DEVICE_IMAGE);
-        View settingsView = view.findViewById(bluetoothCard ? CARD_MORE_SETTINGS : MORE_SETTINGS);
+        View image = find(view, "device_item");
+        View settingsView = find(view, bluetoothCard ? "circulate_bluetooth_card_more_setting" : "headset_more_settings");
         Images.Pods pods = images.get(device.model());
         if (!(image instanceof ImageView hero) || !(image.getParent() instanceof LinearLayout imageParent)
                 || !(settingsView instanceof TextView settings)) return null;
         if (bluetoothCard) {
-            if (imageParent.getId() != CARD_CONTENT || settings.getParent() != view
+            if (imageParent != find(view, "device_container") || settings.getParent() != view
                     || !(settings.getLayoutParams() instanceof RelativeLayout.LayoutParams)
                     || !(hero.getLayoutParams() instanceof LinearLayout.LayoutParams params)
                     || params.height <= 0) return null;
@@ -354,7 +351,7 @@ final class NativeDetail {
         return battery;
     }
 
-    private static TextView addStatus(LinearLayout parent) {
+    private TextView addStatus(LinearLayout parent) {
         Context context = parent.getContext();
         TextView status = label(context, 12, false);
         status.setMaxLines(2);
@@ -366,7 +363,7 @@ final class NativeDetail {
         return status;
     }
 
-    private static LinearLayout addOptions(LinearLayout parent, boolean compact, String title) {
+    private LinearLayout addOptions(LinearLayout parent, boolean compact, String title) {
         Context context = parent.getContext();
         TextView heading = label(context, compact ? 12 : 14, true);
         heading.setIncludeFontPadding(false);
@@ -639,9 +636,9 @@ final class NativeDetail {
         if (!text.contentEquals(view.getText())) view.setText(text);
     }
 
-    private static TextView label(Context context, int size, boolean bold) {
+    private TextView label(Context context, int size, boolean bold) {
         TextView label = new TextView(context);
-        label.setTextColor(context.getColor(NATIVE_TEXT));
+        label.setTextColor(originalSettings.getCurrentTextColor());
         label.setTextSize(size);
         if (bold) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return label;

@@ -1,6 +1,6 @@
 # 华为耳机联动
 
-配套 App 支持 Android 14 及以上，通过 Android 蓝牙 API 直连已经配对的华为耳机。小米 13 澎湃 OS 4 原生融合设备中心的安装和适用版本见 [原生适配说明](native/README.md)。
+配套 App 支持 Android 14 及以上，通过 Android 蓝牙 API 直连已经配对的华为耳机。澎湃 OS 4 原生融合设备中心的安装和兼容条件见 [原生适配说明](native/README.md)。
 
 ## 支持型号
 

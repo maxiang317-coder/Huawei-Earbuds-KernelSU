@@ -1,16 +1,26 @@
 #!/system/bin/sh
 
 [ "$KSU" = true ] && [ "$BOOTMODE" = true ] || abort '! Install in KernelSU Manager.'
-[ "$(getprop ro.product.device)" = fuxi ] || abort '! This build is for Xiaomi 13 (fuxi).'
-[ "$(getprop ro.mi.os.version.incremental)" = OS4.0.0.12.XMCCNXM ] || abort '! Unsupported HyperOS build.'
-[ "$(getprop ro.build.version.sdk)" = 37 ] || abort '! Unsupported Android SDK.'
+version="$(getprop ro.mi.os.version.incremental)"
+[ -n "$version" ] || version="$(getprop ro.build.version.incremental)"
+case "$version" in
+    OS4.[0-9]*) ;;
+    *) abort '! This module requires HyperOS 4.' ;;
+esac
+sdk="$(getprop ro.build.version.sdk)"
+case "$sdk" in
+    ''|*[!0-9]*) abort '! Could not determine Android API level.' ;;
+esac
+[ "$sdk" -ge 34 ] || abort '! This module requires Android 14 or later.'
+case ",$(getprop ro.product.cpu.abilist64)," in
+    *,arm64-v8a,*) ;;
+    *) abort '! This module requires a 64-bit ARM Android system.' ;;
+esac
 
-active_package_version() {
-    cmd package list packages --show-versioncode "$1" | awk -v name="package:$1" '
-        $1 == name { sub(/^versionCode:/, "", $2); print $2; exit }
-    '
+has_system_package() {
+    cmd package list packages -s --user 0 "$1" | grep -Fxq "package:$1"
 }
 
-[ "$(active_package_version com.milink.service)" = 180020201 ] || abort '! Unsupported MiLink version.'
-[ "$(active_package_version miui.systemui.plugin)" = 183022200 ] || abort '! Unsupported SystemUI plugin version.'
+has_system_package com.milink.service || ui_print '- MiLink is missing. Native device details are unavailable.'
+has_system_package miui.systemui.plugin || ui_print '- The SystemUI plugin is missing. Device center thumbnails are unavailable.'
 set_perm "$MODPATH/zygisk/arm64-v8a.so" 0 0 0644

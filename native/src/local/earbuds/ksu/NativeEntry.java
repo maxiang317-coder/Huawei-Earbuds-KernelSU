@@ -5,8 +5,10 @@ import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
@@ -39,17 +41,13 @@ public final class NativeEntry {
             "miui.systemui.controlcenter.panel.main.devicecenter.customview.CustomRootView";
     private static final String ENTRY_LIST =
             "miui.systemui.controlcenter.panel.main.devicecenter.entry.DeviceCenterEntryRecyclerView";
-    private static final int ENTRY_LIST_ID = 0x7f0a02cf;
-    private static final int ENTRY_FULL_ICON = 0x7f0a023d;
-    private static final int ENTRY_TEXT_ICON = 0x7f0a0510;
-    // DeviceInfoWrapper.state2ContentDescription() uses this block in the supported plugin.
-    private static final int FIRST_ENTRY_STATE = 0x7f12036b;
-    private static final int LAST_ENTRY_STATE = 0x7f120376;
+    private static final String[] ENTRY_STATES = {"state_app_continuity", "state_audio_cast",
+            "state_call_synergy", "state_camera_synergy", "state_cellular_synergy", "state_hid_synergy",
+            "state_mirror", "state_music_playing", "state_open", "state_screen_synergy", "state_take_photo",
+            "state_video_cast"};
     private static final String[] CONNECTION_SUFFIXES = {"已连接", "未连接", "可连接", "Connected", "Disconnected"};
     private static final String HOME_CARD = "com.milink.cardframelibrary.adapters.BaseCardView";
-    private static final int HOME_CARD_CONTENT = 0x7f0a01f6;
-    private static final int HOME_CARD_NAME = 0x7f0a074f;
-    private static final int HOME_CARD_ICON = 0x7f0a035f;
+    private static final long WINDOW_POLL_MS = 1500;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<ImageView, IconBinding> iconBindings = new WeakHashMap<>();
     private final Map<ImageView, ThumbnailBinding> thumbnails = new WeakHashMap<>();
@@ -58,9 +56,8 @@ public final class NativeEntry {
     private final Rect visibleArea = new Rect();
     private final boolean systemUi;
     private final Runnable update = this::updateWindows;
+    private PowerManager powerManager;
     private boolean headsetIconStarted;
-    private boolean appVersionChecked;
-    private boolean supportedVersion;
     private boolean loadingImages;
     private Images images;
 
@@ -71,17 +68,36 @@ public final class NativeEntry {
     public static void start(String process) {
         NativeEntry entry = new NativeEntry(SYSTEM_UI.equals(process));
         entry.main.post(() -> {
-            try {
-                WindowInspector.addGlobalWindowViewsListener(entry.main::post, entry::onWindowsChanged);
-                entry.onWindowsChanged(WindowInspector.getGlobalWindowViews());
-                Log.i(TAG, "Watching native windows in " + process);
-            } catch (RuntimeException | LinkageError failure) {
-                Log.w(TAG, "Cannot watch native windows in " + process, failure);
+            if (Build.VERSION.SDK_INT >= 36
+                    && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+                try {
+                    entry.onWindowsChanged(WindowInspector.getGlobalWindowViews());
+                    WindowInspector.addGlobalWindowViewsListener(entry.main::post, entry::onWindowsChanged);
+                    Log.i(TAG, "Watching native windows in " + process);
+                    return;
+                } catch (RuntimeException | LinkageError failure) {
+                    Log.w(TAG, "Window notifications unavailable in " + process, failure);
+                }
             }
+            entry.pollWindows();
         });
     }
 
+    private void pollWindows() {
+        try {
+            if (powerManager == null || powerManager.isInteractive()) {
+                onWindowsChanged(WindowInspector.getGlobalWindowViews());
+            }
+            main.postDelayed(this::pollWindows, WINDOW_POLL_MS);
+        } catch (RuntimeException | LinkageError failure) {
+            Log.w(TAG, "Cannot inspect native windows", failure);
+        }
+    }
+
     private void onWindowsChanged(List<View> roots) {
+        if (powerManager == null && !roots.isEmpty()) {
+            powerManager = roots.get(0).getContext().getSystemService(PowerManager.class);
+        }
         if (systemUi && !headsetIconStarted) {
             for (View root : roots) {
                 Context context = root.getContext().getApplicationContext();
@@ -91,13 +107,17 @@ public final class NativeEntry {
                 break;
             }
         }
-        windows.entrySet().removeIf(entry -> {
+        boolean changed = windows.entrySet().removeIf(entry -> {
             if (roots.contains(entry.getKey())) return false;
             entry.getValue().remove();
             return true;
         });
-        for (View root : roots) windows.computeIfAbsent(root, WindowBinding::new);
-        scheduleUpdate();
+        for (View root : roots) {
+            if (windows.containsKey(root)) continue;
+            windows.put(root, new WindowBinding(root));
+            changed = true;
+        }
+        if (changed) scheduleUpdate();
     }
 
     private void scheduleUpdate() {
@@ -128,36 +148,29 @@ public final class NativeEntry {
         }
     }
 
-    private boolean supported(Context context) {
-        if (!appVersionChecked) {
-            appVersionChecked = true;
-            try {
-                supportedVersion = context.getPackageManager().getPackageInfo(
-                        systemUi ? PLUGIN : MILINK, 0).getLongVersionCode()
-                        == (systemUi ? 183022200L : 180020201L);
-            } catch (PackageManager.NameNotFoundException missing) {
-                Log.w(TAG, "Native panel package unavailable", missing);
-            }
-        }
-        return supportedVersion;
-    }
-
     private void visitMiLink(View view, WindowBinding window) {
         if (view.getVisibility() != View.VISIBLE) return;
         String type = view.getClass().getName();
         if (BLUETOOTH_CARD.equals(type) || HEADSET_DETAIL.equals(type)) {
-            if (view.isAttachedToWindow() && view.getGlobalVisibleRect(visibleArea) && supported(view.getContext())) {
+            if (view.isAttachedToWindow() && view.getGlobalVisibleRect(visibleArea)) {
                 boolean bluetoothCard = BLUETOOTH_CARD.equals(type);
-                window.watchTitle(NativeDetail.findTitle(view, bluetoothCard));
-                if (!window.detailFound) updateDetail(view, window, bluetoothCard);
+                TextView title = NativeDetail.findTitle(view, bluetoothCard);
+                window.watchTitle(title);
+                HuaweiProtocol.Model model = title == null ? null : entryModel(title.getText());
+                boolean hasControls = model != null && model.nativeDetail();
+                setIcon(NativeResources.find(view, MILINK, "device_item"), hasControls ? null : model);
+                if (hasControls && !window.detailFound) updateDetail(view, window, bluetoothCard);
             }
             return;
         }
-        if (view instanceof TextView title) {
-            switch (view.getId()) {
-                case 0x7f0a0255 -> updateDeviceCard(window, title, 0x7f0a0251, 0x7f0a0250);
-                case 0x7f0a01cd -> updateDeviceCard(window, title, 0x7f0a01cc, 0x7f0a01c7);
-                case HOME_CARD_NAME -> updateHomeCard(window, title);
+        if (view instanceof TextView title && view.getId() > 0) {
+            int id = view.getId();
+            if (id == NativeResources.id(view, MILINK, "device_item_name")) {
+                updateDeviceCard(window, title, "device_item_icon", "device_item_container");
+            } else if (id == NativeResources.id(view, MILINK, "circulate_item_name")) {
+                updateDeviceCard(window, title, "circulate_item_icon", "circulate_device_item_container");
+            } else if (id == NativeResources.id(view, MILINK, "tv_device_name")) {
+                updateHomeCard(window, title);
             }
         }
         if (view instanceof ViewGroup group) {
@@ -170,7 +183,7 @@ public final class NativeEntry {
         if (list == null || !list.isAttachedToWindow()) {
             View center = window.controlCenter;
             if (center == null || !center.isAttachedToWindow()) {
-                center = findView(window.root, CONTROL_CENTER, View.NO_ID);
+                center = findView(window.root, CONTROL_CENTER);
                 window.controlCenter = center;
             }
             if (center != null && !center.isShown()) return;
@@ -181,20 +194,19 @@ public final class NativeEntry {
     }
 
     private void refreshEntries(ViewGroup list) {
-        if (list == null || !list.isShown() || !list.getGlobalVisibleRect(visibleArea)
-                || !supported(list.getContext())) return;
+        if (list == null || !list.isShown() || !list.getGlobalVisibleRect(visibleArea)) return;
         for (int i = 0; i < list.getChildCount(); i++) visitEntry(list.getChildAt(i));
     }
 
     private static ViewGroup findEntryList(View root) {
-        return (ViewGroup) findView(root, ENTRY_LIST, ENTRY_LIST_ID);
+        return (ViewGroup) findView(root, ENTRY_LIST);
     }
 
-    private static View findView(View root, String type, int id) {
+    private static View findView(View root, String type) {
         if (!(root instanceof ViewGroup group)) return null;
-        if ((id == View.NO_ID || root.getId() == id) && type.equals(root.getClass().getName())) return root;
+        if (type.equals(root.getClass().getName())) return root;
         for (int i = 0; i < group.getChildCount(); i++) {
-            View match = findView(group.getChildAt(i), type, id);
+            View match = findView(group.getChildAt(i), type);
             if (match != null) return match;
         }
         return null;
@@ -211,8 +223,12 @@ public final class NativeEntry {
                 label = new EntryLabel(description, entryModel(description, view.getResources()));
                 entryLabels.put(view, label);
             }
-            if (view.findViewById(ENTRY_FULL_ICON) instanceof ImageView full) updateThumbnail(full, label.model());
-            if (view.findViewById(ENTRY_TEXT_ICON) instanceof ImageView text) updateThumbnail(text, label.model());
+            if (NativeResources.find(view, PLUGIN, "full_icon") instanceof ImageView full) {
+                updateThumbnail(full, label.model());
+            }
+            if (NativeResources.find(view, PLUGIN, "text_icon") instanceof ImageView text) {
+                updateThumbnail(text, label.model());
+            }
         } else if (view instanceof ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) visitEntry(group.getChildAt(i));
         }
@@ -221,7 +237,9 @@ public final class NativeEntry {
     private static HuaweiProtocol.Model entryModel(String description, Resources resources) {
         HuaweiProtocol.Model model = entryModel(description);
         if (model != null || description.isEmpty()) return model;
-        for (int id = FIRST_ENTRY_STATE; id <= LAST_ENTRY_STATE; id++) {
+        for (String name : ENTRY_STATES) {
+            int id = NativeResources.lookup(resources, PLUGIN, "string", name);
+            if (id == 0) continue;
             try {
                 String state = resources.getString(id);
                 if (!state.isEmpty() && description.endsWith(state)) {
@@ -249,15 +267,15 @@ public final class NativeEntry {
         return null;
     }
 
-    private void updateDeviceCard(WindowBinding window, TextView title, int iconId, int rowId) {
+    private void updateDeviceCard(WindowBinding window, TextView title, String iconName, String rowName) {
+        int rowId = NativeResources.id(title, MILINK, rowName);
+        if (rowId == 0) return;
         HuaweiProtocol.Model model = HuaweiProtocol.Model.match(title.getText().toString());
         View row = title;
         while (row.getParent() instanceof View parent) {
             if (parent.getId() == rowId) {
-                if (supported(title.getContext())) {
-                    window.watchTitle(title);
-                    setIcon(parent.findViewById(iconId), model);
-                }
+                window.watchTitle(title);
+                setIcon(NativeResources.find(parent, MILINK, iconName), model);
                 return;
             }
             row = parent;
@@ -286,11 +304,13 @@ public final class NativeEntry {
     }
 
     private void updateHomeCard(WindowBinding window, TextView title) {
+        int containerId = NativeResources.id(title, MILINK, "constraintlayout");
+        if (containerId == 0) return;
         for (View child = title; child.getParent() instanceof View parent; child = parent) {
-            if (parent.getId() != HOME_CARD_CONTENT) continue;
+            if (parent.getId() != containerId) continue;
             if (parent.getParent() instanceof View card && HOME_CARD.equals(card.getClass().getName())
-                    && parent.findViewById(HOME_CARD_ICON) instanceof ImageView image
-                    && parent.getGlobalVisibleRect(visibleArea) && supported(parent.getContext())) {
+                    && NativeResources.find(parent, MILINK, "icon") instanceof ImageView image
+                    && parent.getGlobalVisibleRect(visibleArea)) {
                 window.watchTitle(title);
                 updateThumbnail(image, entryModel(title.getText()));
             }
@@ -404,7 +424,7 @@ public final class NativeEntry {
 
         @Override public void onViewAttachedToWindow(View view) {
             if (systemUi) {
-                controlCenter = findView(view, CONTROL_CENTER, View.NO_ID);
+                controlCenter = findView(view, CONTROL_CENTER);
                 if (controlCenter == null && !SHADE_WINDOW.equals(view.getClass().getName())) {
                     entryList = findEntryList(view);
                     if (entryList == null) return;

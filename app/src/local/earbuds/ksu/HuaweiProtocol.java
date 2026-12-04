@@ -56,7 +56,7 @@ final class HuaweiProtocol {
         BUDS_7I("FreeBuds 7i", "buds7i", Noise.BUDS_7I),
         CLIP_2("FreeClip 2", "clip2", Noise.NONE),
         CLIP_2_COLLECTOR("FreeClip 2 典藏版", "clip2collector", Noise.NONE),
-        BUDS_3("FreeBuds 3", "", Noise.NONE),
+        BUDS_3("FreeBuds 3", "buds3", Noise.NONE),
         BUDS_4("FreeBuds 4", "buds4", Noise.TWO_LEVELS),
         BUDS_4E("FreeBuds 4E", "buds4e", Noise.TWO_LEVELS),
         BUDS_5("FreeBuds 5", "buds5", Noise.THREE_LEVELS),
@@ -67,9 +67,9 @@ final class HuaweiProtocol {
         BUDS_SE_4_ANC("FreeBuds SE 4 ANC", "budsse4anc", Noise.SE_4),
         PRO_2("FreeBuds Pro 2", "budspro2", Noise.VOICE),
         PRO_3("FreeBuds Pro 3", "budspro3", Noise.PRO_3),
-        PRO_4("FreeBuds Pro 4", "", Noise.NONE),
+        PRO_4("FreeBuds Pro 4", "budspro4", Noise.NONE),
         PRO_5("FreeBuds Pro 5", "budspro5", Noise.VOICE),
-        CLIP("FreeClip", "", Noise.NONE),
+        CLIP("FreeClip", "clip", Noise.NONE),
         ARC("FreeArc", "freearc", Noise.NONE);
 
         final String label;

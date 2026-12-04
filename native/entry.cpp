@@ -2,6 +2,7 @@
 #include <android/log.h>
 #include <pthread.h>
 #include <sys/system_properties.h>
+#include <cstdlib>
 #include <cstring>
 #include <unistd.h>
 
@@ -11,6 +12,7 @@
 namespace {
 constexpr char tag[] = "HuaweiEarbudsNative";
 constexpr char system_ui[] = "com.android.systemui";
+constexpr char milink[] = "com.milink.service";
 constexpr char milink_ui[] = "com.milink.service:ui";
 
 bool matches_property(const char *key, const char *expected) {
@@ -18,11 +20,35 @@ bool matches_property(const char *key, const char *expected) {
     return __system_property_get(key, value) > 0 && std::strcmp(value, expected) == 0;
 }
 
+bool supports_os() {
+    char version[PROP_VALUE_MAX] = {};
+    if (__system_property_get("ro.mi.os.version.incremental", version) == 0) {
+        __system_property_get("ro.build.version.incremental", version);
+    }
+    if (std::strncmp(version, "OS4.", 4) != 0 || version[4] < '0' || version[4] > '9') return false;
+    char sdk[PROP_VALUE_MAX] = {};
+    __system_property_get("ro.build.version.sdk", sdk);
+    if (sdk[0] < '0' || sdk[0] > '9') return false;
+    char *end;
+    long api = std::strtol(sdk, &end, 10);
+    return *end == '\0' && api >= 34;
+}
+
 bool clear_exception(JNIEnv *env, const char *operation) {
     if (!env->ExceptionCheck()) return false;
     env->ExceptionClear();
     __android_log_print(ANDROID_LOG_WARN, tag, "Unable to %s", operation);
     return true;
+}
+
+bool belongs_to_milink(JNIEnv *env, jstring data_dir) {
+    if (data_dir == nullptr) return false;
+    const char *path = env->GetStringUTFChars(data_dir, nullptr);
+    if (path == nullptr) return false;
+    const char *name = std::strrchr(path, '/');
+    bool matches = name != nullptr && std::strcmp(name + 1, milink) == 0;
+    env->ReleaseStringUTFChars(data_dir, path);
+    return matches;
 }
 
 class EarbudsModule : public zygisk::ModuleBase {
@@ -37,18 +63,15 @@ public:
             const char *name = env_->GetStringUTFChars(args->nice_name, nullptr);
             if (name != nullptr) {
                 if (std::strcmp(name, system_ui) == 0 && args->uid == 1000) process_ = system_ui;
-                if (std::strcmp(name, milink_ui) == 0 && args->uid >= 10000) process_ = milink_ui;
+                if (args->uid >= 10000 && (std::strcmp(name, milink_ui) == 0 || std::strcmp(name, milink) == 0)
+                        && belongs_to_milink(env_, args->app_data_dir)) {
+                    process_ = std::strcmp(name, milink_ui) == 0 ? milink_ui : milink;
+                }
                 env_->ReleaseStringUTFChars(args->nice_name, name);
             }
             clear_exception(env_, "read process name");
         }
-        if (process_ == nullptr) {
-            api_->setOption(zygisk::DLCLOSE_MODULE_LIBRARY);
-            return;
-        }
-        if (matches_property("ro.product.device", "fuxi")
-                && matches_property("ro.mi.os.version.incremental", "OS4.0.0.12.XMCCNXM")
-                && matches_property("ro.build.version.sdk", "37")) return;
+        if (process_ != nullptr && supports_os()) return;
         process_ = nullptr;
         api_->setOption(zygisk::DLCLOSE_MODULE_LIBRARY);
     }
