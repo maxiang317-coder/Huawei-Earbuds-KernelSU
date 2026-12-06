@@ -11,7 +11,6 @@ import java.util.function.Consumer;
 // GPL-3.0. Device commands and example frames are based on HuaweiPods 26-1.9.4.
 final class HuaweiProtocol {
     static final int UNKNOWN = -1;
-    static final String[] ANC_LEVELS = {"轻度", "智慧动态", "均衡", "深度"};
     static final byte[] BATTERY_QUERY = frame(0x01, 0x08, 1, 0, 2, 0, 3, 0);
     static final byte[] ANC_QUERY = frame(0x2b, 0x2a, 1, 0);
     static final byte[] SPATIAL_QUERY = frame(0x2b, 0xb4, 1, 1, 0x18, 2, 0, 3, 0);
@@ -92,7 +91,7 @@ final class HuaweiProtocol {
         }
 
         boolean nativeDetail() {
-            return this == BUDS_7I || clip2();
+            return noise.supportsMode(1) || spatial();
         }
 
         boolean rfcommBattery() {

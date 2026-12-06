@@ -77,9 +77,11 @@ public final class NativePanelProvider extends ContentProvider {
                 case "refresh" -> { if (!session.busy()) session.refreshNative(); }
                 case "anc" -> session.setAnc(checked(mode, 3), HuaweiProtocol.UNKNOWN);
                 case "spatial" -> session.setSpatialMode(checked(mode, 3));
-                case "anc_level" -> {
-                    int level = checked(mode, HuaweiProtocol.ANC_LEVELS.length);
-                    if (session.anc != null && session.anc.mode() == 1) session.setAnc(1, level);
+                case "anc_level", "transparency_level" -> {
+                    int activeMode = "anc_level".equals(method) ? 1 : 2;
+                    if (mode >= 0 && session.anc != null && session.anc.mode() == activeMode) {
+                        session.setAnc(activeMode, mode);
+                    }
                 }
                 case "gesture" -> {
                     HuaweiProtocol.Gesture[] gestures = HuaweiProtocol.Gesture.values();

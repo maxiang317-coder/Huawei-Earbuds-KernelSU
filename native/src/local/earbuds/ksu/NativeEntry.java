@@ -157,9 +157,9 @@ public final class NativeEntry {
                 TextView title = NativeDetail.findTitle(view, bluetoothCard);
                 window.watchTitle(title);
                 HuaweiProtocol.Model model = title == null ? null : entryModel(title.getText());
-                boolean hasControls = model != null && model.nativeDetail();
-                setIcon(NativeResources.find(view, MILINK, "device_item"), hasControls ? null : model);
-                if (hasControls && !window.detailFound) updateDetail(view, window, bluetoothCard);
+                boolean controlsBound = model != null && model.nativeDetail() && !window.detailFound
+                        && updateDetail(view, window, bluetoothCard);
+                setIcon(NativeResources.find(view, MILINK, "device_item"), controlsBound ? null : model);
             }
             return;
         }
@@ -253,9 +253,9 @@ public final class NativeEntry {
         return null;
     }
 
-    private static HuaweiProtocol.Model entryModel(CharSequence description) {
+    static HuaweiProtocol.Model entryModel(CharSequence description) {
         if (description == null) return null;
-        String title = description.toString();
+        String title = description.toString().strip();
         HuaweiProtocol.Model exact = HuaweiProtocol.Model.match(title);
         if (exact != null) return exact;
         for (String suffix : CONNECTION_SUFFIXES) {
@@ -270,7 +270,7 @@ public final class NativeEntry {
     private void updateDeviceCard(WindowBinding window, TextView title, String iconName, String rowName) {
         int rowId = NativeResources.id(title, MILINK, rowName);
         if (rowId == 0) return;
-        HuaweiProtocol.Model model = HuaweiProtocol.Model.match(title.getText().toString());
+        HuaweiProtocol.Model model = entryModel(title.getText());
         View row = title;
         while (row.getParent() instanceof View parent) {
             if (parent.getId() == rowId) {
@@ -347,7 +347,7 @@ public final class NativeEntry {
             loadingImages = true;
             new Thread(() -> {
                 try {
-                    Images loaded = new Images(context.getPackageManager().getResourcesForApplication(APP));
+                    Images loaded = new Images(context.getPackageManager().getResourcesForApplication(APP), !systemUi);
                     main.post(() -> {
                         images = loaded;
                         scheduleUpdate();
@@ -360,18 +360,19 @@ public final class NativeEntry {
         return false;
     }
 
-    private void updateDetail(View view, WindowBinding window, boolean bluetoothCard) {
+    private boolean updateDetail(View view, WindowBinding window, boolean bluetoothCard) {
         NativeDetail.Device device = NativeDetail.readDevice(view, bluetoothCard);
-        if (device == null || !hasImages(view.getContext())) return;
+        if (device == null || !hasImages(view.getContext())) return false;
         if (window.detail != null && !window.detail.matches(view, device)) window.clearDetail();
         if (window.detail == null) {
             NativeDetail detail = NativeDetail.attach(view, device, images, bluetoothCard);
-            if (detail == null) return;
+            if (detail == null) return false;
             window.detail = detail;
             Log.i(TAG, "Bound " + view.getClass().getSimpleName() + " for " + device.model().label);
         }
         window.detailFound = true;
         window.detail.update();
+        return true;
     }
 
     private final class WindowBinding implements View.OnAttachStateChangeListener {

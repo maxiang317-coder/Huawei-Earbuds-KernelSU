@@ -65,7 +65,11 @@ public final class ProtocolTest {
                 "English Collector's Edition name");
         check(HuaweiProtocol.Model.match("HUAWEI Eyewear 2") == null, "Eyewear should be excluded");
         check(!HuaweiProtocol.Model.BUDS_3.rfcommBattery(), "FreeBuds 3 should use Android battery data");
-        check(!HuaweiProtocol.Model.PRO_4.nativeDetail(), "Pro 4 has no native detail support");
+        List<HuaweiProtocol.Model> imageOnly = List.of(HuaweiProtocol.Model.BUDS_3,
+                HuaweiProtocol.Model.PRO_4, HuaweiProtocol.Model.CLIP, HuaweiProtocol.Model.ARC);
+        for (HuaweiProtocol.Model model : models) {
+            check(model.nativeDetail() == !imageOnly.contains(model), "Incorrect native support for " + model.label);
+        }
         check(!HuaweiEqualizer.supportsReadback(HuaweiProtocol.Model.CLIP), "FreeClip has no configured sound effects");
         check(HuaweiProtocol.Model.CLIP_2.spatial(), "FreeClip 2 supports spatial audio");
         check(HuaweiProtocol.Model.CLIP_2.ancPacket(1, -1) == null, "FreeClip 2 should reject ANC");
@@ -74,8 +78,21 @@ public final class ProtocolTest {
                 new HuaweiProtocol.NoiseOption("均衡", 0))), "Incorrect 4E ANC levels");
         check(fourE.ancPacket(2, -1) == null && fourE.ancPacket(1, 2) == null, "4E unsupported noise options");
         check(Arrays.equals(fourE.ancPacket(1, -1), HuaweiProtocol.setAnc(1, 1)), "Incorrect 4E default ANC");
+        check(HuaweiProtocol.Model.BUDS_7I.noise.levels.equals(List.of(new HuaweiProtocol.NoiseOption("轻度", 0),
+                new HuaweiProtocol.NoiseOption("智慧动态", 1), new HuaweiProtocol.NoiseOption("均衡", 2),
+                new HuaweiProtocol.NoiseOption("深度", 3))), "FreeBuds 7i ANC level codes changed");
         check(Arrays.equals(HuaweiProtocol.Model.BUDS_7I.ancPacket(1, -1), HuaweiProtocol.setAnc(1, 255)),
                 "FreeBuds 7i ANC default changed");
+        HuaweiProtocol.Model pro5 = HuaweiProtocol.Model.PRO_5;
+        check(pro5.nativeDetail() && pro5.spatial(), "FreeBuds Pro 5 should offer native spatial audio");
+        // FreeBuds Pro 5 captures from HuaweiPods 26-1.9.4 HuaweiAncPacketsTest.
+        assertFrame("5A0007002B0401020000D22D", pro5.ancPacket(0, -1));
+        assertFrame("5A0007002B0401020103D17F", pro5.ancPacket(1, -1));
+        assertFrame("5A0007002B0401020202940D", pro5.ancPacket(2, -1));
+        assertFrame("5A0007002B0401020204F4CB", pro5.ancPacket(2, 4));
+        check(pro5.noise.levels.equals(List.of(new HuaweiProtocol.NoiseOption("智慧动态", 3),
+                new HuaweiProtocol.NoiseOption("轻度", 1), new HuaweiProtocol.NoiseOption("均衡", 0),
+                new HuaweiProtocol.NoiseOption("深度", 2))), "Incorrect FreeBuds Pro 5 ANC levels");
     }
 
     private static void checkExtendedSettings() {

@@ -506,7 +506,7 @@ public class MainActivity extends Activity {
         page.addView(hero, new LinearLayout.LayoutParams(-1, dp(artwork == 0 ? 124 : 276)));
         gap(page, 9);
         addConnectionCard(session);
-        if (session != null && selectedModel.nativeDetail()) addHosts(session);
+        if (session != null && (selectedModel == HuaweiProtocol.Model.BUDS_7I || selectedModel.clip2())) addHosts(session);
         if (EarbudsService.isHandoffActive(this)) {
             addHandoff();
             gap(page, 12);

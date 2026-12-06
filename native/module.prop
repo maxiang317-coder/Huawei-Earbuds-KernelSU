@@ -1,6 +1,6 @@
 id=huawei_earbuds_hyperos4
 name=Huawei Earbuds for HyperOS 4
-version=1.1.13
-versionCode=16
+version=1.1.14
+versionCode=17
 author=Codex
-description=Model-specific Huawei earbud icons and native FreeBuds 7i and FreeClip 2 controls for compatible HyperOS 4 Device Center components. Requires an active Zygisk loader under KernelSU.
+description=Model-specific Huawei earbud icons and model-specific noise and spatial audio controls for compatible HyperOS 4 Device Center components. Requires an active Zygisk loader under KernelSU.

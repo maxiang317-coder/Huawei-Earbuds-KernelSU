@@ -15,9 +15,9 @@ final class Images {
     private final EnumMap<HuaweiProtocol.Model, Bitmap> icons = new EnumMap<>(HuaweiProtocol.Model.class);
     private final EnumMap<HuaweiProtocol.Model, Pods> details = new EnumMap<>(HuaweiProtocol.Model.class);
 
-    Images(Resources resources) {
+    Images(Resources resources, boolean includeDetails) {
         for (HuaweiProtocol.Model model : HuaweiProtocol.Model.values()) {
-            if (!model.artwork.isEmpty()) load(resources, model);
+            load(resources, model, includeDetails && model.nativeDetail());
         }
     }
 
@@ -30,7 +30,7 @@ final class Images {
         return icon == null ? null : new BitmapDrawable(resources, icon);
     }
 
-    private void load(Resources resources, HuaweiProtocol.Model model) {
+    private void load(Resources resources, HuaweiProtocol.Model model, boolean includeDetail) {
         Bitmap left = read(resources, model.artwork + "_left");
         Bitmap right = read(resources, model.artwork + "_right");
         if (left == null || right == null) return;
@@ -40,7 +40,7 @@ final class Images {
         draw(canvas, left, 0, filter);
         draw(canvas, right, 96, filter);
         icons.put(model, icon);
-        if (model.nativeDetail()) details.put(model, new Pods(left, right));
+        if (includeDetail) details.put(model, new Pods(left, right));
     }
 
     private static Bitmap read(Resources resources, String name) {

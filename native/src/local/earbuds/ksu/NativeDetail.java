@@ -32,6 +32,7 @@ import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.List;
 import java.util.Locale;
 
 final class NativeDetail {
@@ -69,6 +70,7 @@ final class NativeDetail {
     private final TextView advancedStatus;
     private final Button refreshButton;
     private final Button[] ancLevels;
+    private final Button[] transparencyLevels;
     private final Button[][] gestures;
     private boolean expanded;
     private boolean inFlight;
@@ -88,7 +90,7 @@ final class NativeDetail {
     static Device readDevice(View detail, boolean bluetoothCard) {
         TextView title = findTitle(detail, bluetoothCard);
         if (title == null) return null;
-        HuaweiProtocol.Model model = HuaweiProtocol.Model.match(title.getText().toString());
+        HuaweiProtocol.Model model = NativeEntry.entryModel(title.getText());
         if (model == null || !model.nativeDetail()) return null;
         String address = bluetoothCard ? cardAddress(detail) : panelAddress(detail);
         return new Device(model, address);
@@ -200,10 +202,13 @@ final class NativeDetail {
         controls.setOrientation(LinearLayout.VERTICAL);
         int padding = dp(context, bluetoothCard ? 0 : 12);
         controls.setPadding(padding, dp(context, 4), padding, dp(context, 2));
-        boolean hasAnc = device.model() == HuaweiProtocol.Model.BUDS_7I;
-        anc = hasAnc ? addModes(controls, bluetoothCard, "降噪控制", "anc", "普通", "降噪", "通透")
-                : new Button[0];
-        spatial = addModes(controls, bluetoothCard, "空间音频", "spatial", "关闭", "头部跟踪", "固定");
+        HuaweiProtocol.Model model = device.model();
+        anc = addModes(controls, bluetoothCard, "降噪控制", "anc", noiseModes(model.noise));
+        spatial = addModes(controls, bluetoothCard, "空间音频", "spatial",
+                model.spatial() ? List.of(
+                        new HuaweiProtocol.NoiseOption("关闭", 0),
+                        new HuaweiProtocol.NoiseOption("头部跟踪", 1),
+                        new HuaweiProtocol.NoiseOption("固定", 2)) : List.of());
         status = addStatus(controls);
 
         advanced = new LinearLayout(context);
@@ -235,9 +240,11 @@ final class NativeDetail {
         openParams.topMargin = dp(context, 8);
         openParams.bottomMargin = dp(context, 5);
         advanced.addView(openApp, openParams);
-        ancLevels = hasAnc ? addModes(advanced, bluetoothCard, "降噪强度（降噪模式下可选）",
-                "anc_level", HuaweiProtocol.ANC_LEVELS) : new Button[0];
-        gestures = hasAnc ? new Button[0][] : addGestures(bluetoothCard);
+        ancLevels = addModes(advanced, bluetoothCard, "降噪强度（降噪模式下可选）",
+                "anc_level", model.noise.levels);
+        transparencyLevels = addModes(advanced, bluetoothCard, "透传模式（通透模式下可选）",
+                "transparency_level", model.transparencyOptions());
+        gestures = model.clip2() ? addGestures(bluetoothCard) : new Button[0][];
         advancedStatus = addStatus(advanced);
 
         // Leave the original listener intact so a reused MiLink card can restore it.
@@ -380,12 +387,25 @@ final class NativeDetail {
         return row;
     }
 
-    private Button[] addModes(LinearLayout parent, boolean compact, String title, String operation, String... labels) {
+    private static List<HuaweiProtocol.NoiseOption> noiseModes(HuaweiProtocol.Noise noise) {
+        if (!noise.supportsMode(1)) return List.of();
+        HuaweiProtocol.NoiseOption normal = new HuaweiProtocol.NoiseOption("普通", 0);
+        HuaweiProtocol.NoiseOption cancellation = new HuaweiProtocol.NoiseOption("降噪", 1);
+        return noise.supportsMode(2)
+                ? List.of(normal, cancellation, new HuaweiProtocol.NoiseOption("通透", 2))
+                : List.of(normal, cancellation);
+    }
+
+    private Button[] addModes(LinearLayout parent, boolean compact, String title, String operation,
+                              List<HuaweiProtocol.NoiseOption> options) {
+        if (options.isEmpty()) return new Button[0];
         LinearLayout row = addOptions(parent, compact, title);
-        Button[] buttons = new Button[labels.length];
-        for (int i = 0; i < labels.length; i++) {
-            Button button = addOption(row, compact, labels[i]);
-            Request command = new Request(operation, i, -1, -1);
+        Button[] buttons = new Button[options.size()];
+        for (int i = 0; i < options.size(); i++) {
+            HuaweiProtocol.NoiseOption option = options.get(i);
+            Button button = addOption(row, compact, option.label());
+            button.setTag(option.code());
+            Request command = new Request(operation, option.code(), -1, -1);
             button.setOnClickListener(view -> request(command));
             buttons[i] = button;
         }
@@ -536,6 +556,7 @@ final class NativeDetail {
             setEnabled(anc, false);
             setEnabled(spatial, false);
             setEnabled(ancLevels, false);
+            setEnabled(transparencyLevels, false);
             for (Button[] pair : gestures) setEnabled(pair, false);
             refreshButton.setEnabled(false);
             if (inFlight) queued = command;
@@ -586,10 +607,13 @@ final class NativeDetail {
         if (state == null) state = Bundle.EMPTY;
         boolean available = state.getBoolean("ready");
         boolean enabled = available && !state.getBoolean("busy");
-        int ancMode = state.getInt("anc", -1);
-        showModes(anc, ancMode, enabled);
-        showModes(spatial, state.getInt("spatial", -1), enabled);
-        showModes(ancLevels, ancMode == 1 ? state.getInt("anc_level", -1) : -1, enabled && ancMode == 1);
+        int ancMode = state.getInt("anc", HuaweiProtocol.UNKNOWN);
+        int ancLevel = state.getInt("anc_level", HuaweiProtocol.UNKNOWN);
+        int spatialMode = state.getInt("spatial", HuaweiProtocol.UNKNOWN);
+        showModes(anc, ancMode, enabled && ancMode != HuaweiProtocol.UNKNOWN);
+        showModes(spatial, spatialMode, enabled && spatialMode != HuaweiProtocol.UNKNOWN);
+        showModes(ancLevels, ancMode == 1 ? ancLevel : HuaweiProtocol.UNKNOWN, enabled && ancMode == 1);
+        showModes(transparencyLevels, ancMode == 2 ? ancLevel : HuaweiProtocol.UNKNOWN, enabled && ancMode == 2);
         if (gestures.length > 0) {
             for (HuaweiProtocol.Gesture gesture : HuaweiProtocol.Gesture.values()) {
                 if (!gesture.supports(device.model())) continue;
@@ -607,7 +631,10 @@ final class NativeDetail {
         showBattery(rightBattery, "右耳", state.getString("right"));
         setText(caseBattery, "充电盒电量  " + state.getString("case", "未读取"));
         String message = state.getString("status", "请在「华为耳机联动」开启连接时自动检测");
-        boolean showStatus = !available || !enabled || message.startsWith("未收到");
+        boolean missingMode = (anc.length > 0 && ancMode == HuaweiProtocol.UNKNOWN)
+                || (spatial.length > 0 && spatialMode == HuaweiProtocol.UNKNOWN);
+        boolean showStatus = !enabled || missingMode || message.startsWith("未收到");
+        if (enabled && missingMode && !message.startsWith("未收到")) message = "等待耳机回报模式，可在更多设置中刷新";
         status.setVisibility(showStatus ? View.VISIBLE : View.GONE);
         advancedStatus.setVisibility(status.getVisibility());
         if (showStatus) {
@@ -621,9 +648,8 @@ final class NativeDetail {
     }
 
     private static void showModes(Button[] buttons, int selected, boolean enabled) {
-        for (int i = 0; i < buttons.length; i++) {
-            Button button = buttons[i];
-            button.setSelected(i == selected);
+        for (Button button : buttons) {
+            button.setSelected((int) button.getTag() == selected);
             button.setEnabled(enabled);
         }
     }

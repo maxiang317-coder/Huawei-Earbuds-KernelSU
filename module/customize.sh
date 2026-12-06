@@ -30,7 +30,7 @@ install_earbuds() {
     '' ) ;;
     *[!0-9]*) abort '! Invalid installed APK version.' ;;
     *)
-      if [ "$installed_version" -ge 12 ]; then
+      if [ "$installed_version" -ge 13 ]; then
         ui_print "- Keeping installed Huawei Earbuds (version code $installed_version)."
         return 0
       fi
